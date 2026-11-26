@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>RIFF DUNGEONS DEMO</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+    <style>
+        body { background: #000; color: #0f0; font-family: 'VT323', monospace; margin: 0; overflow: hidden; }
+        #ui-top { height: 50px; border-bottom: 1px solid #0f0; display: flex; justify-content: space-around; align-items: center; }
+        #game-view { height: calc(100vh - 120px); position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        #nav-bottom { height: 70px; border-top: 1px solid #0f0; display: flex; }
+        .nav-btn { flex: 1; border: 0.5px solid #050; background: #000; color: #0f0; font-family: 'VT323'; font-size: 14px; }
+        
+        /* Босс/Дух (заглушка) */
+        #entity { width: 100px; height: 100px; background: #0f0; box-shadow: 0 0 20px #0f0; margin-bottom: 20px; transition: 0.1s; }
+        
+        /* Бегущая дорожка */
+        #lane { width: 100%; height: 60px; background: #111; position: relative; overflow: hidden; border-top: 1px solid #050; border-bottom: 1px solid #050; }
+        #beat-line { position: absolute; left: 50px; top: 0; bottom: 0; width: 2px; background: #fff; z-index: 10; }
+        .note { position: absolute; top: 20px; color: #fff; font-size: 24px; font-weight: bold; }
+
+        #log { font-size: 14px; color: #888; padding: 10px; height: 40px; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <div id="ui-top">
+        <span>STR: 10</span>
+        <span>STREAK: <b id="streak">0</b></span>
+        <span>GOLD: 50</span>
+    </div>
+
+    <div id="game-view">
+        <div id="entity"></div>
+        <div id="log">Нажмите START для инициализации...</div>
+        
+        <div id="lane">
+            <div id="beat-line"></div>
+            <!-- Сюда будут вылетать ноты -->
+        </div>
+        
+        <button id="start-btn" style="padding: 15px; background: #0f0; font-family: 'VT323'; font-size: 20px; margin-top: 20px;">START MISSION</button>
+    </div>
+
+    <div id="nav-bottom">
+        <button class="nav-btn">DUNGEON</button>
+        <button class="nav-btn">GEAR (WIP)</button>
+        <button class="nav-btn">SKILLS (WIP)</button>
+        <button class="nav-btn">MAP (WIP)</button>
+    </div>
+    let isPlaying = false;
+    let streak = 0;
+
+    const startBtn = document.getElementById('start-btn');
+    const entity = document.getElementById('entity');
+    const log = document.getElementById('log');
+
+    startBtn.onclick = async () => {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioContext = new AudioContext();
+        analyser = audioContext.createAnalyser();
+        const source = audioContext.createMediaStreamSource(stream);
+        source.connect(analyser);
+        analyser.fftSize = 256;
+        dataArray = new Uint8Array(analyser.frequencyBinCount);
+        
+        startBtn.style.display = 'none';
+        isPlaying = true;
+        log.innerText = "Слушаю гитару... Ударьте по струнам!";
+        gameLoop();
+        spawnNote();
+    };
+
+    function gameLoop() {
+        if (!isPlaying) return;
+        analyser.getByteFrequencyData(dataArray);
+        let volume = Math.max(...dataArray);
+
+        if (volume > 150) { // Детекция резкого звука
+            entity.style.transform = "scale(1.2)";
+            entity.style.background = "#fff";
+            setTimeout(() => { 
+                entity.style.transform = "scale(1)"; 
+                entity.style.background = "#0f0";
+            }, 50);
+        }
+        requestAnimationFrame(gameLoop);
+    }
+
+    function spawnNote() {
+        if (!isPlaying) return;
+        const note = document.createElement('div');
+        note.className = 'note';
+        note.innerText = "0"; // Открытая струна
+        note.style.left = "100%";
+        document.getElementById('lane').appendChild(note);
+
+        let pos = 100;
+        const move = setInterval(() => {
+            pos -= 1; // Скорость ноты
+            note.style.left = pos + "%";
+            
+            // Если нота прошла линию удара (примерно 10% ширины экрана)
+            if (pos < 10 && pos > 8) {
+                // Здесь мы проверяем, был ли звук
+                analyser.getByteFrequencyData(dataArray);
+                if (Math.max(...dataArray) > 100) {
+                    streak++;
+                    document.getElementById('streak').innerText = streak;
+                    note.style.color = "gold";
+                }
+            }
+
+            if (pos < -5) {
+                clearInterval(move);
+                note.remove();
+                spawnNote(); // Спавним следующую
+            }
+        }, 20);
+    }
+</script>
+</body>
+</html>
+
+
+<script>
+    let audioContext, analyser, dataArray;
